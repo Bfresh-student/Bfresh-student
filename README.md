@@ -68,11 +68,8 @@ My days basically go: dream up a concept → architect it → break it → fix t
   <img src="https://streak-stats.demolab.com?user=Bfresh-student&theme=city_lights&hide_border=false&border_radius=5" width="48%" alt="GitHub Streak"/>
 </p>
 
-<h2 align="center">📈 Activity Graph</h2>
 
-<p align="center">
-  <img src="https://github-profile-summary-cards.vercel.app/api/cards/profile-details?username=Bfresh-student&theme=github_dark" width="100%" alt="Activity Graph"/>
-</p>
+
 
 <h2 align="center">⌘ Commit Activity</h2>
 
