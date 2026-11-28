@@ -18,7 +18,7 @@
 
 <img align="right" src="./assets/astro.png" width="280" alt="Astro Illustration"/>
 
-So here's the coffee ☕ **Bfresh** here — a Computer Science student and Full-Stack Developer obsessed with pixel perfection, clean architecture, and building meaningful things.
+So here's the coffee ☕ **Bfresh** here — a Computer Science student and Full-Stack Developer passionate by agentic workflow, clean architecture, and building meaningful things.
 
 I blend modern frontend interfaces, scalable backend APIs, and AI orchestration into real, shipped products. From full-stack web apps with **React & Next.js (App Router)** to native mobile experiences on **Android**, I love taking projects end to end.
 
@@ -41,11 +41,11 @@ My days basically go: dream up a concept → architect it → break it → fix t
 <h2 align="center">💻 Tech Stack</h2>
 
 <p align="center">
-  <img src="https://skillicons.dev/icons?i=python,java,ts,js,react,nextjs,android,tailwind,html,css,nodejs,fastapi,django&perline=12" width="500" alt="Core Stack" />
+  <img src="https://skillicons.dev/icons?i=python,php,java,ts,js,react,nextjs,tailwind,kotlin,nodejs,fastapi,django&perline=12" width="500" alt="Core Stack" />
 </p>
 
 <p align="center">
-  <img src="https://skillicons.dev/icons?i=postgres,mysql,mongodb,supabase,firebase,docker,linux,git,github,vscode,antigravity,androidstudio,postman&perline=12" width="500" alt="Databases & Tools" />
+  <img src="https://skillicons.dev/icons?i=postgres,mysql,mongodb,supabase,firebase,docker,linux,git,github,vscode,androidstudio&perline=12" width="500" alt="Databases & Tools" />
 </p>
 
 <p align="center">
@@ -57,7 +57,7 @@ My days basically go: dream up a concept → architect it → break it → fix t
 <h2 align="center">📊 Contributions</h2>
 
 <p align="center">
-  <img src="./profile-3d-contrib/profile-night-view.svg" alt="3D contribution graph with language breakdown" width="100%"/>
+  <img src="./assets/contributions.svg" alt="Contribution calendar, weekly activity, streaks and languages" width="100%"/>
 </p>
 
 <h2 align="center">📊 GitHub Stats</h2>
