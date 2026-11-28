@@ -1,0 +1,32 @@
+name: Generate Pacman Contribution Graph
+
+on:
+  schedule:
+    - cron: "0 */12 * * *"
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate pacman-contribution-graph.svg
+        uses: abozanona/pacman-contribution-graph@main
+        with:
+          github_user_name: ${{ github.repository_owner }}
+
+      - name: Copy SVGs to assets and commit
+        run: |
+          mkdir -p assets
+          cp dist/pacman-contribution-graph*.svg assets/
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add assets/pacman-contribution-graph*.svg
+          git commit -m "chore: update pacman contribution graph" || exit 0
+          git push
