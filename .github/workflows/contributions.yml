@@ -2,8 +2,13 @@ name: Build contributions SVG
 
 on:
   schedule:
-    - cron: "30 5 * * *"
+    - cron: "0 */6 * * *"
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "assets/*.svg"
 
 jobs:
   build:
@@ -15,11 +20,13 @@ jobs:
 
       - name: Build assets/contributions.svg
         env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 scripts/build_contrib_svg.py "${{ github.repository_owner }}" assets/contributions.svg
 
       - name: Commit if changed
         run: |
+          git pull --rebase origin main
           git config user.name github-actions
           git config user.email github-actions@github.com
           git add assets/contributions.svg

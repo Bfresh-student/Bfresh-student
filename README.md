@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./assets/GitHub_profile_banner_creation_db.jpg" alt="Moonrise Banner" width="100%">
+  <img src="./assets/glitch-moonrise-banner.gif" alt="Moonrise Glitch Banner" width="100%">
 </p>
 
 <h1 align="center">Hi 👋🏻, I'm Bfresh</h1>
@@ -63,7 +63,7 @@ My days basically go: dream up a concept → architect it → break it → fix t
 <h2 align="center">📊 GitHub Stats</h2>
 
 <p align="center">
-  <img src="https://github-readme-stats.vercel.app/api?username=Bfresh-student&show_icons=true&theme=city_lights&hide_border=false&border_radius=5" width="48%" alt="GitHub Stats"/>
+  <img src="https://github-readme-stats.vercel.app/api?username=Bfresh-student&show_icons=true&count_private=true&include_all_commits=true&theme=city_lights&hide_border=false&border_radius=5" width="48%" alt="GitHub Stats"/>
   &nbsp;
   <img src="https://streak-stats.demolab.com?user=Bfresh-student&theme=city_lights&hide_border=false&border_radius=5" width="48%" alt="GitHub Streak"/>
 </p>

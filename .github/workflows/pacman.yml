@@ -7,6 +7,8 @@ on:
   push:
     branches:
       - main
+    paths-ignore:
+      - "assets/*.svg"
 
 jobs:
   generate:
@@ -20,9 +22,12 @@ jobs:
         uses: abozanona/pacman-contribution-graph@main
         with:
           github_user_name: ${{ github.repository_owner }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GH_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Copy SVGs to assets and commit
         run: |
+          git pull --rebase origin main
           mkdir -p assets
           cp dist/pacman-contribution-graph*.svg assets/
           git config user.name github-actions

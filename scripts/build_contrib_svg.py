@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""Build a contributions SVG from a user's public GitHub data.
+"""Build a contributions SVG from a user's real GitHub data.
 
 Usage:
     python3 scripts/build_contrib_svg.py <username> <output.svg>
 
-Every number in the output comes from GitHub: the public contribution
-calendar and the language byte counts of the user's own (non-fork) repos.
-Set GITHUB_TOKEN to lift the API rate limit (optional).
+Data sources (in priority order):
+1. GitHub GraphQL `viewer` query when `GH_TOKEN` (a Personal Access Token with
+   `read:user` and `repo` scopes) belongs to `<username>` — includes BOTH
+   public and private contributions and private repository languages.
+2. GitHub GraphQL `user(login)` query when `GITHUB_TOKEN` is set.
+3. Public GitHub contribution calendar + REST repositories API fallback (when
+   run locally without a token; also includes private contribution counts if
+   "Private contributions" is enabled on the user's GitHub profile).
 """
 import datetime as dt
 import html
@@ -14,6 +19,7 @@ import json
 import os
 import re
 import sys
+import urllib.error
 import urllib.request
 
 # Design tokens: one cool-neutral family plus a single desaturated moonlight accent.
@@ -26,23 +32,166 @@ ACCENT = "#A5B8CC"
 MOON = "#DCE3EA"
 LANG_COLORS = [ACCENT, "#6E7681", "#484F58", "#30363D"]
 LEVEL_OPACITY = {1: 0.28, 2: 0.5, 3: 0.75, 4: 1.0}
+GQL_LEVEL_MAP = {
+    "NONE": 0,
+    "FIRST_QUARTILE": 1,
+    "SECOND_QUARTILE": 2,
+    "THIRD_QUARTILE": 3,
+    "FOURTH_QUARTILE": 4,
+}
 
 SANS = "Geist, Satoshi, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
 MONO = "'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
 
 
-def get(url):
+def get_token():
+    return os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+
+
+def get(url, token=None):
     headers = {"User-Agent": "contrib-svg-builder"}
-    token = os.environ.get("GITHUB_TOKEN")
     if token and "api.github.com" in url:
         headers["Authorization"] = f"Bearer {token}"
-    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as r:
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=30) as r:
         return r.read().decode("utf-8")
 
 
-def fetch_calendar(user):
-    """Return [(date, count, level)] from the public contribution calendar."""
+def graphql(query, variables, token):
+    payload = json.dumps({"query": query, "variables": variables}).encode("utf-8")
+    req = urllib.request.Request(
+        "https://api.github.com/graphql",
+        data=payload,
+        headers={
+            "User-Agent": "contrib-svg-builder",
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+VIEWER_QUERY = """
+query {
+  viewer {
+    login
+    contributionsCollection {
+      contributionCalendar {
+        totalContributions
+        weeks {
+          contributionDays {
+            date
+            contributionCount
+            contributionLevel
+          }
+        }
+      }
+    }
+    repositories(first: 100, ownerAffiliations: OWNER, isFork: false, orderBy: {field: UPDATED_AT, direction: DESC}) {
+      nodes {
+        languages(first: 20, orderBy: {field: SIZE, direction: DESC}) {
+          edges {
+            size
+            node { name }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+USER_QUERY = """
+query($login: String!) {
+  user(login: $login) {
+    contributionsCollection {
+      contributionCalendar {
+        totalContributions
+        weeks {
+          contributionDays {
+            date
+            contributionCount
+            contributionLevel
+          }
+        }
+      }
+    }
+    repositories(first: 100, ownerAffiliations: OWNER, isFork: false, orderBy: {field: UPDATED_AT, direction: DESC}) {
+      nodes {
+        languages(first: 20, orderBy: {field: SIZE, direction: DESC}) {
+          edges {
+            size
+            node { name }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+
+def parse_gql_subject(subj):
+    cal = subj["contributionsCollection"]["contributionCalendar"]
+    total = int(cal["totalContributions"])
+    days = []
+    for week in cal["weeks"]:
+        for day in week["contributionDays"]:
+            d = dt.date.fromisoformat(day["date"])
+            c = int(day["contributionCount"])
+            lvl = GQL_LEVEL_MAP.get(day["contributionLevel"], 0)
+            days.append((d, c, lvl))
+    days.sort()
+
+    totals = {}
+    for repo in subj["repositories"]["nodes"]:
+        if not repo:
+            continue
+        for edge in repo.get("languages", {}).get("edges", []):
+            name = edge["node"]["name"]
+            totals[name] = totals.get(name, 0) + int(edge["size"])
+    langs = sorted(totals.items(), key=lambda kv: -kv[1])
+    return total, days, langs
+
+
+def fetch_github_data(user):
+    token = get_token()
+    if token:
+        # 1. Try authenticated viewer first (includes private repos & private contributions when PAT is provided).
+        try:
+            res = graphql(VIEWER_QUERY, {}, token)
+            viewer = (res.get("data") or {}).get("viewer")
+            if viewer and viewer.get("login", "").lower() == user.lower():
+                print(f"Loaded authenticated GraphQL viewer data (public + private) for {user}.")
+                return parse_gql_subject(viewer)
+        except Exception as exc:
+            print(f"Viewer GraphQL skipped ({exc}); trying user query...")
+
+        # 2. Try user(login) GraphQL query (works with standard tokens for public + profile-enabled private counts).
+        try:
+            res = graphql(USER_QUERY, {"login": user}, token)
+            subj = (res.get("data") or {}).get("user")
+            if subj:
+                print(f"Loaded GraphQL user data for {user}.")
+                return parse_gql_subject(subj)
+        except Exception as exc:
+            print(f"User GraphQL skipped ({exc}); falling back to public endpoints...")
+
+    # 3. Public fallback (works with zero configuration).
+    print(f"Loading public GitHub calendar and repository languages for {user}...")
+    total, days = fetch_public_calendar(user)
+    langs = fetch_public_languages(user, token)
+    return total, days, langs
+
+
+def fetch_public_calendar(user):
+    """Return (header_total, [(date, count, level)]) from the public contribution calendar."""
     page = get(f"https://github.com/users/{user}/contributions")
+    hdr = re.search(r"([\d,]+)\s+contributions?\s+in the last year", page)
+    header_total = int(hdr.group(1).replace(",", "")) if hdr else None
+
     cells = {}
     for tag in re.findall(r"<td\b[^>]*ContributionCalendar-day[^>]*>", page):
         date = re.search(r'data-date="([\d-]+)"', tag)
@@ -54,20 +203,22 @@ def fetch_calendar(user):
     for target, text in re.findall(r'<tool-tip\b[^>]*\bfor="([^"]+)"[^>]*>([^<]*)</tool-tip>', page):
         if target in cells:
             date, level = cells[target]
-            m = re.match(r"\s*(\d+) contributions?", text)
-            days.append((dt.date.fromisoformat(date), int(m.group(1)) if m else 0, level))
+            m = re.match(r"\s*([\d,]+)\s+contributions?", text)
+            days.append((dt.date.fromisoformat(date), int(m.group(1).replace(",", "")) if m else 0, level))
     if not days:
         sys.exit("Could not read the contribution calendar.")
-    return sorted(days)
+    days.sort()
+    total = header_total if header_total is not None else sum(c for _, c, _ in days)
+    return total, days
 
 
-def fetch_languages(user):
-    repos = json.loads(get(f"https://api.github.com/users/{user}/repos?per_page=100&type=owner"))
+def fetch_public_languages(user, token=None):
+    repos = json.loads(get(f"https://api.github.com/users/{user}/repos?per_page=100&type=owner", token))
     totals = {}
     for repo in repos:
         if repo.get("fork"):
             continue
-        for name, size in json.loads(get(repo["languages_url"])).items():
+        for name, size in json.loads(get(repo["languages_url"], token)).items():
             totals[name] = totals.get(name, 0) + size
     return sorted(totals.items(), key=lambda kv: -kv[1])
 
@@ -77,7 +228,7 @@ def streaks(counts):
     for c in counts:
         run = run + 1 if c else 0
         longest = max(longest, run)
-    tail = counts[:-1] if counts and counts[-1] == 0 else counts  # today may be still open
+    tail = counts[:-1] if counts and counts[-1] == 0 else counts  # today may still be open
     current = 0
     for c in reversed(tail):
         if not c:
@@ -103,10 +254,9 @@ def short(d):
     return f"{d:%b} {d.day}"
 
 
-def build(user, days, langs):
+def build(user, total, days, langs):
     esc = html.escape
     counts = [c for _, c, _ in days]
-    total = sum(counts)
     longest, current = streaks(counts)
 
     by_weekday = [0] * 7
@@ -114,7 +264,7 @@ def build(user, days, langs):
         by_weekday[d.weekday()] += c
     busiest_day = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][
         by_weekday.index(max(by_weekday))
-    ] if total else "-"
+    ] if sum(counts) else "-"
 
     start = days[0][0] - dt.timedelta(days=(days[0][0].weekday() + 1) % 7)  # Sunday-first weeks
     nweeks = (days[-1][0] - start).days // 7 + 1
@@ -132,7 +282,7 @@ def build(user, days, langs):
     out = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-labelledby="t d">',
         f'<title id="t">{esc(user)} contributions</title>',
-        f'<desc id="d">{total} contributions between {short(days[0][0])}, {days[0][0].year} and '
+        f'<desc id="d">{total:,} contributions between {short(days[0][0])}, {days[0][0].year} and '
         f'{short(days[-1][0])}, {days[-1][0].year}. Longest streak {longest} days.</desc>',
         "<style>",
         f"text{{font-family:{SANS};fill:{MUTED};font-size:12px}}",
@@ -198,7 +348,7 @@ def build(user, days, langs):
 
     # Right column, split from the grid by a hairline.
     out.append(f'<line x1="645" y1="32" x2="645" y2="{H - 32}" stroke="{HAIRLINE}"/>')
-    out.append(f'<text x="{rx}" y="78" class="ink mono num">{total}</text>')
+    out.append(f'<text x="{rx}" y="78" class="ink mono num">{total:,}</text>')
     out.append(f'<text x="{rx}" y="100">contributions in the last year</text>')
     out.append(f'<line x1="{rx}" y1="118" x2="{r_end}" y2="118" stroke="{HAIRLINE}"/>')
     facts = [
@@ -240,11 +390,12 @@ def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
     user, path = sys.argv[1], sys.argv[2]
-    svg = build(user, fetch_calendar(user), fetch_languages(user))
+    total, days, langs = fetch_github_data(user)
+    svg = build(user, total, days, langs)
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(svg)
-    print(f"Wrote {path}")
+    print(f"Wrote {path} ({total} contributions, {len(langs)} languages)")
 
 
 if __name__ == "__main__":
